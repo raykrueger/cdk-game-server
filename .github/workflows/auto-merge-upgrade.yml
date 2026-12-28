@@ -1,0 +1,101 @@
+name: auto-merge-upgrade
+
+# Manually maintained: Projen does not generate this workflow.
+# Automatically merge the daily dependency upgrade PR once all required
+# checks are green. The upgrade PR is created with PROJEN_GITHUB_TOKEN (the
+# repo owner's PAT), so the owner cannot approve it themselves.
+#
+# Uses workflow_run (not check_run): GitHub does not deliver check_run
+# events for check suites created by GitHub Actions itself. Listen to both
+# build and pull-request-lint so a slower required check cannot leave the PR
+# waiting forever.
+#
+# Required checks: build, package-js, Validate PR title. A missing check
+# counts as not-green so we skip rather than attempt an unsafe merge.
+#
+# Escape hatch: label the PR with `do-not-merge` to stop the auto-merge.
+on:
+  workflow_run:
+    workflows: [build, pull-request-lint]
+    types: [completed]
+
+concurrency:
+  group: auto-merge-upgrade
+  cancel-in-progress: false
+
+permissions:
+  checks: read
+  contents: write
+  pull-requests: write
+
+jobs:
+  auto-merge:
+    if: github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Merge upgrade PR if all required checks are green
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const { data: prs } = await github.rest.pulls.list({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              head: `${context.repo.owner}:github-actions/upgrade-main`,
+              base: 'main',
+              state: 'open',
+            });
+            if (prs.length === 0) return;
+            const pr = prs[0];
+            if (pr.head.repo?.full_name !== `${context.repo.owner}/${context.repo.repo}`) {
+              core.info(`PR #${pr.number} is not from this repository, skipping`);
+              return;
+            }
+            // Upgrade PRs are created with PROJEN_GITHUB_TOKEN (a user token), so
+            // pr.user is the repo owner, not github-actions[bot].
+            if (pr.user?.login !== 'raykrueger') {
+              core.info(`PR #${pr.number} not created by raykrueger, skipping`);
+              return;
+            }
+            if (pr.title !== 'chore(deps): upgrade dependencies') {
+              core.info(`PR #${pr.number} title not the upgrade title, skipping`);
+              return;
+            }
+            const hasDoNotMerge = (pr.labels ?? []).some(l => l.name === 'do-not-merge');
+            if (hasDoNotMerge) {
+              core.info('do-not-merge label present, skipping auto-merge');
+              return;
+            }
+            const headSha = pr.head.sha;
+            const { data: checkData } = await github.rest.checks.listForRef({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              ref: headSha,
+              per_page: 100,
+            });
+            const requiredNames = ['build', 'package-js', 'Validate PR title'];
+            const byName = new Map(checkData.check_runs.map(c => [c.name, c]));
+            const problems = [];
+            for (const name of requiredNames) {
+              const check = byName.get(name);
+              if (!check) {
+                problems.push(`${name}=missing`);
+              } else if (check.app?.id !== 15368) {
+                problems.push(`${name}=unexpected-app:${check.app?.id ?? 'unknown'}`);
+              } else if (check.status !== 'completed' || !['success', 'skipped', 'neutral'].includes(check.conclusion)) {
+                problems.push(`${name}=${check.status}/${check.conclusion}`);
+              }
+            }
+            if (problems.length > 0) {
+              core.info(`Required checks not green yet: ${problems.join(', ')}`);
+              return;
+            }
+            // Merge the exact commit whose checks were validated. Merge (not
+            // squash) preserves the upgrade PR's DCO sign-offs.
+            await github.rest.pulls.merge({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              pull_number: pr.number,
+              sha: headSha,
+              merge_method: 'merge',
+            });
+            core.info(`Auto-merged #${pr.number}`);

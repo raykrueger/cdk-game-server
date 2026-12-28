@@ -34,6 +34,10 @@ const project = new awscdk.AwsCdkConstructLibrary({
   // the npm side for this repo; no NPM_TOKEN needed. See
   // https://docs.npmjs.com/trusted-publishers
   npmTrustedPublishing: true,
+  // Use the GitHub Actions auto-merge workflow instead of the paid Mergify service.
+  githubOptions: {
+    mergify: false,
+  },
   minNodeVersion: '24',
   // projen defaults to ReleasableCommits.everyCommit(), which publishes on
   // *every* push to main -- including chore:/docs:/ci: commits that change no
