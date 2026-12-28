@@ -1,4 +1,4 @@
-const { awscdk, ReleasableCommits } = require('projen');
+const { awscdk, github, ReleasableCommits } = require('projen');
 const { NodePackageManager } = require('projen/lib/javascript');
 const { NpmAccess, UpdateSnapshot } = require('projen/lib/javascript');
 const project = new awscdk.AwsCdkConstructLibrary({
@@ -37,6 +37,12 @@ const project = new awscdk.AwsCdkConstructLibrary({
   // Use the GitHub Actions auto-merge workflow instead of the paid Mergify service.
   githubOptions: {
     mergify: false,
+    // GitHub blocks pull_request_target on public repositories by default.
+    // Title validation only reads PR metadata, so the safer pull_request
+    // trigger is sufficient and needs no repository Actions policy.
+    pullRequestLintOptions: {
+      trigger: github.PullRequestLintTrigger.PULL_REQUEST,
+    },
   },
   minNodeVersion: '24',
   // projen defaults to ReleasableCommits.everyCommit(), which publishes on
