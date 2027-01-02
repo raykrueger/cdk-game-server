@@ -50,11 +50,11 @@
     "jest": "^30",
     "jest-junit": "^17",
     "jsii": "^6.0.25",
-    "jsii-diff": "^1.501.0",
+    "jsii-diff": "^1.501.1",
     "jsii-docgen": "^10.5.0",
     "jsii-pacmak": "^1.145.0",
     "jsii-rosetta": "^6.0.25",
-    "projen": "^0.105.48",
+    "projen": "^0.105.52",
     "ts-jest": "^29",
     "typescript": "^6.0.3"
   },
@@ -65,7 +65,7 @@
   "dependencies": {
     "@aws-solutions-constructs/aws-apigateway-lambda": "^2.107.0",
     "@aws-solutions-constructs/core": "^2.107.0",
-    "@raykrueger/cdk-fargate-public-dns": "0.0.38"
+    "@raykrueger/cdk-fargate-public-dns": "0.0.41"
   },
   "keywords": [
     "cdk"
